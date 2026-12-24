@@ -122,6 +122,39 @@ def make_zip(photos, numbered):
     return out.getvalue()
 
 
+# 업로드 창은 파일을 3개씩만 보여줘서, 전체 전송 상황을 따로 집계해 표시
+PROGRESS = """
+<div style="font:15px sans-serif;color:#888"><div id="t"></div>
+<progress id="b" max="1" value="0" style="width:100%;height:16px"></progress></div>
+<script>
+const P = window.parent;
+if (!P.__upl) {
+  const s = P.document.createElement('script');
+  s.textContent = `(() => {
+    const files = window.__upl = new Map(); let n = 0;
+    const open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (m, u, ...r) { this.__up = m === 'PUT' && String(u).includes('upload_file'); return open.call(this, m, u, ...r) };
+    XMLHttpRequest.prototype.send = function (body) {
+      if (this.__up) {
+        if ([...files.values()].every(f => f.end)) files.clear();
+        const f = {p: 0, end: false, ok: false}; files.set(++n, f);
+        this.upload.addEventListener('progress', e => { if (e.lengthComputable) f.p = e.loaded / e.total });
+        this.addEventListener('loadend', () => { f.end = true; f.ok = this.status >= 200 && this.status < 300 });
+      }
+      return send.call(this, body);
+    };
+  })()`;
+  P.document.head.appendChild(s);
+}
+setInterval(() => {
+  const all = [...P.__upl.values()], ok = all.filter(f => f.ok).length, bad = all.filter(f => f.end && !f.ok).length;
+  document.getElementById('b').value = all.length ? all.reduce((a, f) => a + (f.ok ? 1 : f.p * 0.99), 0) / all.length : 0;
+  document.getElementById('t').textContent = all.length ? `사진 준비: ${ok} / ${all.length}장 완료` + (bad ? ` · ${bad}장 실패` : '') : '사진을 선택하면 준비 상황이 여기에 표시돼요';
+}, 300);
+</script>
+"""
+
+
 def settings():
     return db.table("settings").select("*").eq("id", 1).single().execute().data
 
@@ -170,6 +203,10 @@ with tab_up:
     files = st.file_uploader("CR2 · JPG · PNG 사진을 끌어다 놓으세요 (한 번에 10장 안팎)",
                              type=["cr2", "jpg", "jpeg", "png"], accept_multiple_files=True,
                              key=f"up{st.session_state.round}")
+    components.html(PROGRESS, height=56)
+    if files:
+        with st.expander(f"준비된 사진 {len(files)}장 전체 보기"):
+            st.text("\n".join(f"✅ {f.name}" for f in files))
     again = st.checkbox("이미 올린 것과 이름이 같아도 올리기")
     if st.button("업로드", type="primary", disabled=not files):
         # 같은 이름의 CR2와 JPG가 있으면 JPG 하나만 사용
