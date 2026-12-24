@@ -56,13 +56,13 @@ def check(password):
     return hmac.compare_digest(rows[0]["hash"], digest(password, rows[0]["salt"]))
 
 
-if not st.session_state.get("login"):
+if not st.session_state.get("logged_in"):
     st.title("사진관 관리자")
     with st.form("login"):
         pw = st.text_input("비밀번호", type="password")
         if st.form_submit_button("로그인"):
             if check(pw):
-                st.session_state.login = True
+                st.session_state.logged_in = True
                 st.rerun()
             st.error("비밀번호가 맞지 않아요.")
     st.stop()
