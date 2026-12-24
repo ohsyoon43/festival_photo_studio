@@ -1,0 +1,93 @@
+<!doctype html><meta charset="utf-8">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#151d3d}
+#stage{position:absolute;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;
+ background:radial-gradient(circle,#ffffff05 0 10px,transparent 11px 18px,#ffffff03 19px 22px,transparent 23px) 0 0/80px 80px,linear-gradient(#151d3d 70%,#0d132c)}
+.s{position:absolute;inset:0;box-sizing:border-box;padding:30px 40px 50px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:320px 320px;column-gap:6px;transition:transform 1.4s ease-in-out}
+.c{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
+.f{position:relative;width:307px;height:240px}.f.v{width:189px}
+.f img{position:absolute;inset:0;width:100%;height:100%}
+.f .p{inset:8% 7%;width:86%;height:84%;object-fit:cover}
+.f .fr{filter:drop-shadow(0 12px 9px #0009)}
+.f .g{inset:auto;top:-34px;left:calc(50% - 200px);width:400px;height:320px;opacity:var(--l)}
+.f .h{mix-blend-mode:multiply}
+.f .lm{inset:auto;top:-25px;left:calc(50% - 65px);width:130px;height:30px}
+.n{height:22px;max-width:300px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 14px/22px 'Noto Serif KR',serif;color:#2b2112;background:#c9ad66;padding:0 18px}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d9c08a;font:30px 'Noto Serif KR',serif}
+#empty[hidden]{display:none}
+#full{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);padding:12px 24px;font-size:16px;z-index:9}
+body.full{cursor:none}body.full #full{display:none}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500&display=swap">
+<div id="stage"><div id="empty">곧 작품이 전시됩니다</div></div>
+<button id="full">전체화면으로 전시 시작</button>
+<script>
+const C = __CONFIG__, $ = s => document.querySelector(s), stage = $('#stage');
+let photos = [], cfg = {paused:false,new_first:false,light:100,nav:null,nav_dir:1};
+let page = 0, cur = null, last = Date.now(), busy = false, seen = null, fresh = [];
+
+function fit(){const k=Math.min(innerWidth/1280,innerHeight/720);
+  stage.style.transform=`translate(${(innerWidth-1280*k)/2}px,${(innerHeight-720*k)/2}px) scale(${k})`}
+addEventListener('resize',fit); fit();
+$('#full').onclick=()=>document.documentElement.requestFullscreen().catch(()=>alert('F11 키를 눌러 주세요'));
+document.onfullscreenchange=()=>document.body.classList.toggle('full',!!document.fullscreenElement);
+navigator.wakeLock?.request('screen').catch(()=>{});
+
+const get = q => fetch(`${C.url}/rest/v1/${q}`,{headers:{apikey:C.key},cache:'no-store'})
+  .then(r=>{if(!r.ok) throw r.status; return r.json()});
+const url = p => `${C.url}/storage/v1/object/public/photos/${p.path}`;
+
+async function poll(){
+  try{
+    const [list,[s]] = await Promise.all([get('photos?select=*&order=position,id'),get('settings?select=*')]);
+    const turn = cfg.nav!==null && s.nav!==cfg.nav;
+    photos=list; cfg=s; stage.style.setProperty('--l',s.light/100);
+    if(seen) list.forEach(p=>{if(!seen.has(p.id)) fresh.push(p.id)});
+    seen=new Set([...(seen||[]),...list.map(p=>p.id)]);
+    try{localStorage.setItem('museum',JSON.stringify(list))}catch(e){}
+    if(!cur && list.length) show(0,0);
+    else if(turn) step(s.nav_dir);
+  }catch(e){ /* 연결이 끊기면 마지막 목록으로 계속 전시 */ }
+  setTimeout(poll,3000);
+}
+
+function cell(p){
+  const v=p.portrait, c=document.createElement('div'); c.className='c';
+  c.innerHTML=`<div class="f${v?' v':''}"><img class="g" src="${C.glow}"><img class="p"><img class="fr" src="${v?C.frameV:C.frame}"><img class="h" src="${C.shade}"><img class="lm" src="${C.lamp}"></div><div class="n"></div>`;
+  // 음영이 액자 바깥의 벽까지 어둡게 하지 않도록 액자와 사진 부분만 남김
+  const m=`url(${v?C.frameV:C.frame}) center/100% 100% no-repeat, linear-gradient(#000,#000) center/86% 84% no-repeat`;
+  const h=c.querySelector('.h'); h.style.webkitMask=m; h.style.mask=m;
+  c.querySelector('.p').src=url(p);
+  c.querySelector('.n').textContent=p.caption||`No. ${String(p.id).padStart(3,'0')}`;
+  return c;
+}
+
+async function show(n,dir){
+  if(busy) return; busy=true;
+  const pages=Math.max(1,Math.ceil(photos.length/6));
+  let items;
+  const queued = cfg.new_first && dir>0 ? photos.filter(p=>fresh.includes(p.id)).slice(0,6) : [];
+  if(queued.length){ items=queued; fresh=fresh.filter(id=>!queued.some(p=>p.id===id)); }
+  else { page=((n%pages)+pages)%pages; items=photos.slice(page*6,page*6+6); }
+  $('#empty').hidden=items.length>0;
+  const next=document.createElement('div'); next.className='s';
+  items.forEach(p=>next.appendChild(cell(p)));
+  // 사진을 다 불러온 뒤에 넘김 (최대 6초 대기)
+  await Promise.race([Promise.all([...next.querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))),
+                      new Promise(r=>setTimeout(r,6000))]);
+  const old=cur; cur=next;
+  if(old && dir) next.style.transform=`translateX(${dir*100}%)`;
+  stage.appendChild(next);
+  if(old && dir){ next.getBoundingClientRect(); next.style.transform='translateX(0)';
+    old.style.transform=`translateX(${-dir*100}%)`; setTimeout(()=>old.remove(),1500); }
+  else old?.remove();
+  if(!items.length) cur=null;
+  last=Date.now(); busy=false;
+}
+const step = d => show(page+d,d);
+setInterval(()=>{ if(cur && !cfg.paused && Date.now()-last>=10000) step(1) },500);
+
+try{photos=JSON.parse(localStorage.getItem('museum'))||[]}catch(e){}
+if(photos.length) show(0,0);
+poll();
+</script>
