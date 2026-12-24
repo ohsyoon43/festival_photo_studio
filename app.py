@@ -37,3 +37,5 @@ if VIEW == "display":
 
 # ---------- 관리자 ----------
 @st.cache_resource
+def client():
+    return create_client(URL, st.secrets["SUPABASE_SERVICE_KEY"])
