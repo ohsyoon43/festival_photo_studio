@@ -1,19 +1,18 @@
 <!doctype html><meta charset="utf-8">
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#151d3d}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#151d3d}
 #stage{position:absolute;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;background:#151d3d}
-.s{position:absolute;inset:0;box-sizing:border-box;padding:24px 20px 18px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:334px 334px;column-gap:14px;row-gap:10px;transition:transform 1.4s ease-in-out}
-.c{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:0;min-width:0}
-.f{position:relative;width:406px;height:306px;margin-bottom:-11px;z-index:1}
-.f.v{width:220px;height:308px;margin-bottom:-11px;z-index:1}
-.f img{position:absolute;inset:0;width:100%;height:100%}
-.f .p{inset:8% 7%;width:86%;height:84%;object-fit:cover}
-.f .fr{filter:drop-shadow(0 12px 9px #0009)}
-.f .g{inset:auto;top:-40px;left:calc(50% - 245px);width:490px;height:375px;opacity:var(--l)}
-.f.v .g{top:-40px;left:calc(50% - 175px);width:350px;height:380px}
-.f .h{mix-blend-mode:multiply}
-.f .lm{inset:auto;top:-28px;left:calc(50% - 76px);width:152px;height:34px}
-.n{position:relative;z-index:2;height:22px;max-width:360px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 14px/22px 'Noto Serif KR',serif;color:#2b2112;background:#c9ad66;padding:0 18px}
+.s{position:absolute;inset:0;padding:12px 28px 14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));column-gap:10px;row-gap:0;transition:transform 1.4s ease-in-out}
+.c{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;overflow:visible}
+.f{position:relative;flex:0 0 auto;width:min(100%,330px);height:260px;overflow:visible}
+.f img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.f .p{z-index:1;inset:8% 7%;width:86%;height:84%;object-fit:cover}
+.f .fr{z-index:2;filter:drop-shadow(0 10px 8px #0009)}
+.f .g{z-index:0;inset:auto;top:-34px;left:50%;transform:translateX(-50%);width:calc(100% + 130px);height:320px;opacity:var(--l)}
+.f .h{z-index:3;mix-blend-mode:multiply}
+.f .lm{z-index:4;inset:auto;top:-25px;left:50%;transform:translateX(-50%);width:110px;height:30px}
+.n{position:relative;z-index:5;height:22px;min-width:86px;max-width:220px;margin-top:-10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 14px/22px 'Noto Serif KR',serif;color:#2b2112;background:#c9ad66;padding:0 18px;text-align:center;box-shadow:0 2px 4px #0005}
 #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d9c08a;font:30px 'Noto Serif KR',serif}
 #empty[hidden]{display:none}
 #full{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);padding:12px 24px;font-size:16px;z-index:9}
@@ -54,8 +53,9 @@ async function poll(){
 
 function cell(p){
   const v=p.portrait, c=document.createElement('div'); c.className='c';
-  c.innerHTML=`<div class="f${v?' v':''}"><img class="g" src="${C.glow}"><img class="p"><img class="fr" src="${v?C.frameV:C.frame}"><img class="h" src="${C.shade}"><img class="lm" src="${C.lamp}"></div><div class="n"></div>`;
-  const m=`url(${v?C.frameV:C.frame}) center/100% 100% no-repeat, linear-gradient(#000,#000) center/86% 84% no-repeat`;
+  c.innerHTML=`<div class="f"><img class="g" src="${C.glow}"><img class="p"><img class="fr" src="${C.frame}"><img class="h" src="${C.shade}"><img class="lm" src="${C.lamp}"></div><div class="n"></div>`;
+  // 음영이 액자 바깥의 벽까지 어둡게 하지 않도록 액자와 사진 부분만 남김
+  const m=`url(${C.frame}) center/100% 100% no-repeat, linear-gradient(#000,#000) center/86% 84% no-repeat`;
   const h=c.querySelector('.h'); h.style.webkitMask=m; h.style.mask=m;
   c.querySelector('.p').src=url(p);
   c.querySelector('.n').textContent=p.caption||`No. ${String(p.id).padStart(3,'0')}`;
@@ -72,6 +72,7 @@ async function show(n,dir){
   $('#empty').hidden=items.length>0;
   const next=document.createElement('div'); next.className='s';
   items.forEach(p=>next.appendChild(cell(p)));
+  // 사진을 다 불러온 뒤에 넘김 (최대 6초 대기)
   await Promise.race([Promise.all([...next.querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))),
                       new Promise(r=>setTimeout(r,6000))]);
   const old=cur; cur=next;
