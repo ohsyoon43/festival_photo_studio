@@ -15,7 +15,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#151d3d}
 #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d9c08a;font:30px 'Noto Serif KR',serif}
 #empty[hidden]{display:none}
 /* 조작 막대: 사진 아래의 전용 공간이라 사진을 가리지 않음 */
-#bar{position:absolute;left:0;bottom:0;width:1280px;height:32px;display:flex;justify-content:center;align-items:center;gap:14px;color:#d9c08a;font:14px sans-serif;background:#151d3d}
+.s{pointer-events:none}
+#bar{z-index:10;position:absolute;left:0;bottom:0;width:1280px;height:32px;display:flex;justify-content:center;align-items:center;gap:14px;color:#d9c08a;font:14px sans-serif;background:#151d3d}
 #bar button{background:none;border:0;color:inherit;font:inherit;height:32px;min-width:56px;cursor:pointer;opacity:.25}
 #num{min-width:80px;text-align:center;opacity:.6}
 body.active #bar button{opacity:1}
