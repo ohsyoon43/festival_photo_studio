@@ -1,0 +1,105 @@
+<!doctype html><meta charset="utf-8">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#151d3d}
+#stage{position:absolute;width:1280px;height:752px;transform-origin:0 0;overflow:hidden;background:#151d3d}
+.s{position:absolute;top:0;left:0;width:1280px;height:720px;box-sizing:border-box;padding:8px 14px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:352px 352px;column-gap:6px;transition:transform 1.4s ease-in-out}
+.c{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0}
+.f{position:relative;width:384px;height:300px}.f.v{width:236px}
+.f img{position:absolute;inset:0;width:100%;height:100%}
+.f .p{inset:8% 7%;width:86%;height:84%;object-fit:cover}
+.f .fr{filter:drop-shadow(0 12px 9px #0009)}
+.f .g{inset:auto;top:-42px;left:calc(50% - 250px);width:500px;height:400px;opacity:var(--l)}
+.f .h{mix-blend-mode:multiply}
+.f .lm{inset:auto;top:-28px;left:calc(50% - 75px);width:150px;height:34px}
+.n{position:relative;margin-top:-14px;height:22px;max-width:300px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 14px/22px 'Noto Serif KR',serif;color:#2b2112;background:#c9ad66;padding:0 18px}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d9c08a;font:30px 'Noto Serif KR',serif}
+#empty[hidden]{display:none}
+/* 조작 막대: 사진 아래의 전용 공간이라 사진을 가리지 않음 */
+#bar{position:absolute;left:0;bottom:0;width:1280px;height:32px;display:flex;justify-content:center;align-items:center;gap:14px;color:#d9c08a;font:14px sans-serif;background:#151d3d}
+#bar button{background:none;border:0;color:inherit;font:inherit;height:32px;min-width:56px;cursor:pointer;opacity:.25}
+#num{min-width:80px;text-align:center;opacity:.6}
+body.active #bar button{opacity:1}
+body.full:not(.active){cursor:none}body.full #full{visibility:hidden}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500&display=swap">
+<div id="stage"><div id="empty">곧 작품이 전시됩니다</div>
+<div id="bar"><button id="back" aria-label="이전 슬라이드">◀</button><span id="num"></span><button id="fwd" aria-label="다음 슬라이드">▶</button><button id="full">전체화면</button></div></div>
+<script>
+const C = __CONFIG__, $ = s => document.querySelector(s), stage = $('#stage');
+let photos = [], cfg = {paused:false,new_first:false,light:100,nav:null,nav_dir:1};
+let page = 0, cur = null, last = Date.now(), busy = false, seen = null, fresh = [];
+
+function fit(){const k=Math.min(innerWidth/1280,innerHeight/752);
+  stage.style.transform=`translate(${(innerWidth-1280*k)/2}px,${(innerHeight-752*k)/2}px) scale(${k})`}
+addEventListener('resize',fit); fit();
+$('#full').onclick=()=>document.documentElement.requestFullscreen().catch(()=>alert('F11 키를 눌러 주세요'));
+document.onfullscreenchange=()=>document.body.classList.toggle('full',!!document.fullscreenElement);
+navigator.wakeLock?.request('screen').catch(()=>{});
+
+const get = q => fetch(`${C.url}/rest/v1/${q}`,{headers:{apikey:C.key},cache:'no-store'})
+  .then(r=>{if(!r.ok) throw r.status; return r.json()});
+const url = p => `${C.url}/storage/v1/object/public/photos/${p.path}`;
+
+async function poll(){
+  try{
+    const [list,[s]] = await Promise.all([get('photos?select=*&order=position,id'),get('settings?select=*')]);
+    const turn = cfg.nav!==null && s.nav!==cfg.nav && !busy;
+    photos=list; cfg={...s, nav: busy ? cfg.nav : s.nav}; stage.style.setProperty('--l',s.light/100);
+    if(seen) list.forEach(p=>{if(!seen.has(p.id)) fresh.push(p.id)});
+    seen=new Set([...(seen||[]),...list.map(p=>p.id)]);
+    try{localStorage.setItem('museum',JSON.stringify(list))}catch(e){}
+    if(!cur && list.length) show(0,0);
+    else if(turn) s.nav_to===null ? step(s.nav_dir) : show(s.nav_to, s.nav_to<page?-1:1);
+    label();
+  }catch(e){ /* 연결이 끊기면 마지막 목록으로 계속 전시 */ }
+  setTimeout(poll,3000);
+}
+
+function cell(p){
+  const v=p.portrait, c=document.createElement('div'); c.className='c';
+  c.innerHTML=`<div class="f${v?' v':''}"><img class="g" src="${C.glow}"><img class="p"><img class="fr" src="${v?C.frameV:C.frame}"><img class="h" src="${C.shade}"><img class="lm" src="${C.lamp}"></div><div class="n"></div>`;
+  // 음영이 액자 바깥의 벽까지 어둡게 하지 않도록 액자와 사진 부분만 남김
+  const m=`url(${v?C.frameV:C.frame}) center/100% 100% no-repeat, linear-gradient(#000,#000) center/86% 84% no-repeat`;
+  const h=c.querySelector('.h'); h.style.webkitMask=m; h.style.mask=m;
+  c.querySelector('.p').src=url(p);
+  c.querySelector('.n').textContent=p.caption||`No. ${String(p.id).padStart(3,'0')}`;
+  return c;
+}
+
+async function show(n,dir){
+  if(busy) return; busy=true;
+  const pages=Math.max(1,Math.ceil(photos.length/6));
+  let items;
+  const queued = cfg.new_first && dir>0 ? photos.filter(p=>fresh.includes(p.id)).slice(0,6) : [];
+  if(queued.length){ items=queued; fresh=fresh.filter(id=>!queued.some(p=>p.id===id)); }
+  else { page=((n%pages)+pages)%pages; items=photos.slice(page*6,page*6+6); }
+  $('#empty').hidden=items.length>0;
+  const next=document.createElement('div'); next.className='s';
+  items.forEach(p=>next.appendChild(cell(p)));
+  // 사진을 다 불러온 뒤에 넘김 (최대 6초 대기)
+  await Promise.race([Promise.all([...next.querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))),
+                      new Promise(r=>setTimeout(r,6000))]);
+  const old=cur; cur=next;
+  if(old && dir) next.style.transform=`translateX(${dir*100}%)`;
+  stage.appendChild(next);
+  if(old && dir){ next.getBoundingClientRect(); next.style.transform='translateX(0)';
+    old.style.transform=`translateX(${-dir*100}%)`; setTimeout(()=>old.remove(),1500); }
+  else old?.remove();
+  if(!items.length) cur=null;
+  last=Date.now(); busy=false; label();
+  fetch(`${C.url}/rest/v1/rpc/report_page`,{method:'POST',headers:{apikey:C.key,'Content-Type':'application/json'},body:JSON.stringify({n:page})}).catch(()=>{});
+}
+function label(){ $('#num').textContent = photos.length ? `${page+1} / ${Math.ceil(photos.length/6)}` : '' }
+let idle;
+function wake(){ document.body.classList.add('active'); clearTimeout(idle); idle=setTimeout(()=>document.body.classList.remove('active'),3000) }
+addEventListener('pointermove',wake); addEventListener('pointerdown',wake);
+const step = d => show(page+d,d);
+$('#back').onclick=()=>step(-1); $('#fwd').onclick=()=>step(1);
+addEventListener('keydown',e=>{ if(['ArrowRight','PageDown'].includes(e.key)) step(1);
+  if(['ArrowLeft','PageUp'].includes(e.key)) step(-1) });
+setInterval(()=>{ if(cur && !cfg.paused && Date.now()-last>=10000) step(1) },500);
+
+try{photos=JSON.parse(localStorage.getItem('museum'))||[]}catch(e){}
+if(photos.length) show(0,0);
+poll();
+</script>
